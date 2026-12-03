@@ -4,10 +4,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.DisabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 import java.net.URI
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.*
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class PluginTest {
     // Allows platform-specific CI (e.g. Alpine/musl) to point the tests at a compatible JDK build.
@@ -409,6 +414,244 @@ class PluginTest {
             }
             Thread.sleep(1000)
             projectRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun gradle97WrapperBlockIsSelfContained(@TempDir tempDir: Path) {
+        val projectRoot = tempDir.resolve("project").toFile()
+        projectRoot.mkdirs()
+        val outdatedMessage = "does not match the generated wrapper scripts"
+        withBuildScript(projectRoot) { """
+            plugins {
+              id("me.filippov.gradle.jvm.wrapper")
+            }
+        """}
+
+        prepareWrapper(projectRoot, gradleVersion = "9.7.1")
+
+        val batchScript = projectRoot.resolve("gradlew.bat")
+        val content = batchScript.readText(Charsets.UTF_8)
+        content.shouldContain("GRADLE JVM WRAPPER START MARKER")
+        content.shouldContain("GRADLE JVM WRAPPER END MARKER")
+        content.shouldContain("endlocal & set \"JAVA_HOME=%JAVA_HOME%\" & setlocal")
+        content.shouldNotContain(
+            "goto fail",
+            "Did not expect references to removed :fail label:\n$content"
+        )
+        content.shouldContain(":jvmWrapperFail")
+        content.shouldContain(":jvmWrapperEnd")
+
+        prepareWrapperWithArguments(projectRoot, "help", gradleVersion = "9.7.1")
+            .shouldNotContain(outdatedMessage, "No warning expected for a freshly generated Gradle 9.7 wrapper")
+    }
+
+    @Test
+    fun smokeGradle97PreservesJavaHomeAndIsolatesCaller(@TempDir tempDir: Path) {
+        val projectRoot = tempDir.resolve("folder with space").toFile()
+        projectRoot.mkdirs()
+        val jvmInstallDir = projectRoot.resolve("build").resolve("test-temp-dir").resolve("gradle-jvm")
+        val absJvmDir = jvmInstallDir.absolutePath.replace("\\", "\\\\")
+
+        withBuildScript(projectRoot) { """
+            plugins {
+              id("me.filippov.gradle.jvm.wrapper")
+            }
+            jvmWrapper {
+                winJvmInstallDir = "$absJvmDir"
+                unixJvmInstallDir = "$absJvmDir"
+                ${jvmUrlOverrides()}
+            }
+            tasks.register("checkEnv") {
+                doLast {
+                    println("ENV_JAVA_HOME=" + System.getenv("JAVA_HOME"))
+                    println("SYS_JAVA_HOME=" + System.getProperty("java.home"))
+                    println("ENV_JAVA_EXE=" + System.getenv("JAVA_EXE"))
+                    println("ENV_JVM_URL=" + System.getenv("JVM_URL"))
+                }
+            }
+        """}
+
+        prepareWrapper(projectRoot, gradleVersion = "9.7.1")
+
+        val presetJavaHome = if (isWindows) "C:\\FakePreinstalledJdk" else "/fake/preinstalled/jdk"
+        val workingDirectory = File(System.getProperty("user.dir")).absolutePath
+        val wrapperPath = projectRoot.resolve(wrapperScriptFileName).absolutePath
+        val command = if (isWindows) {
+            val callerScript = tempDir.resolve("call-gradlew.bat").toFile()
+            callerScript.writeText(
+                """
+                @echo off
+                set "JAVA_HOME=$presetJavaHome"
+                set "JAVA_EXE="
+                call "$wrapperPath" --include-build "$workingDirectory" -Pkotlin.compiler.execution.strategy=in-process --no-daemon :checkEnv
+                set "GRADLE_EXIT=%ERRORLEVEL%"
+                echo CALLER_JAVA_HOME=%JAVA_HOME%
+                exit /b %GRADLE_EXIT%
+                """.trimIndent().replace("\n", "\r\n"),
+                Charsets.UTF_8
+            )
+            listOf("cmd.exe", "/c", callerScript.absolutePath)
+        } else {
+            val callerScript = tempDir.resolve("call-gradlew.sh").toFile()
+            callerScript.writeText(
+                """
+                #!/bin/sh
+                export JAVA_HOME="$presetJavaHome"
+                unset JAVA_EXE
+                "$wrapperPath" --include-build "$workingDirectory" -Pkotlin.compiler.execution.strategy=in-process --no-daemon :checkEnv
+                GRADLE_EXIT=${'$'}?
+                echo "CALLER_JAVA_HOME=${'$'}JAVA_HOME"
+                exit ${'$'}GRADLE_EXIT
+                """.trimIndent(),
+                Charsets.UTF_8
+            )
+            listOf("sh", callerScript.absolutePath)
+        }
+
+        try {
+            val process = ProcessBuilder(command)
+                .directory(projectRoot)
+                .start()
+            val stdout = process.inputStream.bufferedReader().readText()
+            val stderr = process.errorStream.bufferedReader().readText()
+            if (!process.waitFor(5, TimeUnit.MINUTES)) error("Process timeout error")
+            val exitCode = process.exitValue()
+
+            exitCode.shouldBe(0, "Non zero exit code:\nSTDOUT:\n$stdout\nSTDERR:\n$stderr\n")
+            val envJavaHome = stdout.lineSequence()
+                .firstOrNull { it.startsWith("ENV_JAVA_HOME=") }
+                ?.removePrefix("ENV_JAVA_HOME=")
+                ?.trim()
+                ?: error("ENV_JAVA_HOME not found in output:\nSTDOUT:\n$stdout\nSTDERR:\n$stderr\n")
+            val sysJavaHome = stdout.lineSequence()
+                .firstOrNull { it.startsWith("SYS_JAVA_HOME=") }
+                ?.removePrefix("SYS_JAVA_HOME=")
+                ?.trim()
+                ?: error("SYS_JAVA_HOME not found in output:\nSTDOUT:\n$stdout\nSTDERR:\n$stderr\n")
+
+            File(envJavaHome).canonicalPath.shouldBe(
+                File(sysJavaHome).canonicalPath,
+                "Expected JAVA_HOME inside Gradle to match downloaded JDK:\nSTDOUT:\n$stdout\nSTDERR:\n$stderr\n"
+            )
+            File(envJavaHome).canonicalPath.startsWith(jvmInstallDir.canonicalPath)
+                .shouldBeTrue("Expected JAVA_HOME under $jvmInstallDir, got $envJavaHome")
+            stdout.shouldContain(
+                "ENV_JAVA_EXE=null",
+                "Expected JAVA_EXE not to leak into the JVM environment:\nSTDOUT:\n$stdout\n"
+            )
+            stdout.shouldContain(
+                "ENV_JVM_URL=null",
+                "Expected jvm-wrapper temp vars to be cleared from the JVM environment:\nSTDOUT:\n$stdout\n"
+            )
+            stdout.shouldContain(
+                "CALLER_JAVA_HOME=$presetJavaHome",
+                "Expected wrapper script not to leak JAVA_HOME into caller shell:\nSTDOUT:\n$stdout\n"
+            )
+        } finally {
+            repeat((0..30).count()) {
+                if (!projectRoot.exists()) {
+                    return@repeat
+                }
+                Thread.sleep(1000)
+                projectRoot.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun gradle97FailurePathsReportClearErrors(@TempDir tempDir: Path) {
+        val projectRoot = tempDir.resolve("folder with space").toFile()
+        projectRoot.mkdirs()
+        val jvmInstallDir = projectRoot.resolve("build").resolve("test-temp-dir").resolve("gradle-jvm")
+        val absJvmDir = jvmInstallDir.absolutePath.replace("\\", "\\\\")
+
+        fun buildScriptWithUrls(winUrl: String, unixUrl: String) = withBuildScript(projectRoot) { """
+            plugins {
+              id("me.filippov.gradle.jvm.wrapper")
+            }
+            jvmWrapper {
+                winJvmInstallDir = "$absJvmDir"
+                unixJvmInstallDir = "$absJvmDir"
+                windowsX64JvmUrl = "$winUrl"
+                windowsAarch64JvmUrl = "$winUrl"
+                linuxX64JvmUrl = "$unixUrl"
+                linuxAarch64JvmUrl = "$unixUrl"
+                macX64JvmUrl = "$unixUrl"
+                macAarch64JvmUrl = "$unixUrl"
+            }
+        """}
+
+        // Case 1: download failure.
+        val missingZipUrl = tempDir.resolve("missing-jdk.zip").toUri().toString()
+        val missingTarGzUrl = tempDir.resolve("missing-jdk.tar.gz").toUri().toString()
+        buildScriptWithUrls(missingZipUrl, missingTarGzUrl)
+        prepareWrapper(projectRoot, gradleVersion = "9.7.1")
+
+        val downloadFail = gradlew(projectRoot, "help")
+        val downloadFailOutput = downloadFail.stdout + downloadFail.stderr
+        (downloadFail.exitCode != 0).shouldBeTrue(
+            "Expected non-zero exit code on download failure:\n$downloadFailOutput"
+        )
+        downloadFailOutput.shouldNotContain(
+            "The system cannot find the batch label specified",
+            "Expected wrapper failure handler instead of missing :fail label error:\n$downloadFailOutput"
+        )
+
+        // Case 2: archive extracts cleanly but contains no java binary (on Windows ERRORLEVEL is 0 before goto).
+        val notAJdkZip = tempDir.resolve("not-a-jdk.zip").toFile()
+        ZipOutputStream(notAJdkZip.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("not-a-jdk/README.txt"))
+            zip.write("not a jdk".toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        val notAJdkTarGz = tempDir.resolve("not-a-jdk.tar.gz").toFile()
+        writeSingleFileTarGz(notAJdkTarGz, "not-a-jdk/README.txt", "not a jdk".toByteArray(Charsets.UTF_8))
+
+        buildScriptWithUrls(notAJdkZip.toURI().toString(), notAJdkTarGz.toURI().toString())
+        prepareWrapper(projectRoot, gradleVersion = "9.7.1")
+
+        val missingJavaFail = gradlew(projectRoot, "help")
+        val missingJavaOutput = missingJavaFail.stdout + missingJavaFail.stderr
+        (missingJavaFail.exitCode != 0).shouldBeTrue(
+            "Expected non-zero exit code when java binary is missing:\n$missingJavaOutput"
+        )
+        missingJavaOutput.shouldContain(
+            "Unable to find ",
+            "Expected clear missing java error:\n$missingJavaOutput"
+        )
+        missingJavaOutput.shouldNotContain(
+            "The system cannot find the batch label specified",
+            "Expected wrapper failure handler instead of missing :fail label error:\n$missingJavaOutput"
+        )
+    }
+
+    private fun writeSingleFileTarGz(target: File, entryName: String, content: ByteArray) {
+        val header = ByteArray(512)
+        fun putAscii(offset: Int, text: String) {
+            val bytes = text.toByteArray(Charsets.US_ASCII)
+            System.arraycopy(bytes, 0, header, offset, bytes.size)
+        }
+        putAscii(0, entryName)
+        putAscii(100, "0000644\u0000")
+        putAscii(108, "0000000\u0000")
+        putAscii(116, "0000000\u0000")
+        putAscii(124, "%011o\u0000".format(Locale.US, content.size))
+        putAscii(136, "00000000000\u0000")
+        header.fill(' '.code.toByte(), 148, 156)
+        header[156] = '0'.code.toByte()
+        putAscii(257, "ustar\u0000")
+        putAscii(263, "00")
+        val checksum = header.sumOf { it.toInt() and 0xFF }
+        putAscii(148, "%06o\u0000 ".format(Locale.US, checksum))
+
+        val dataBlock = ByteArray(((content.size + 511) / 512) * 512)
+        System.arraycopy(content, 0, dataBlock, 0, content.size)
+
+        GZIPOutputStream(target.outputStream()).use { gz ->
+            gz.write(header)
+            gz.write(dataBlock)
+            gz.write(ByteArray(1024))
         }
     }
 

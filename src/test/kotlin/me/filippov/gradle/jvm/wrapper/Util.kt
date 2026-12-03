@@ -56,8 +56,13 @@ fun withBuildScript(projectRoot: File, withContent: () -> String) {
     projectRoot.resolve("build.gradle.kts").writeText(withContent().trimIndent())
 }
 
-fun prepareWrapperWithArguments(projectRoot: File, vararg arguments: String): String =
+fun prepareWrapperWithArguments(
+    projectRoot: File,
+    vararg arguments: String,
+    gradleVersion: String? = null,
+): String =
     GradleRunner.create()
+        .apply { if (gradleVersion != null) withGradleVersion(gradleVersion) }
         .withProjectDir(projectRoot)
         .withArguments(*arguments)
         .withPluginClasspath()
@@ -75,8 +80,9 @@ fun runGradleExpectingFailure(projectRoot: File, vararg arguments: String): Stri
         .buildAndFail()
         .output
 
-fun prepareWrapper(projectRoot: File) {
+fun prepareWrapper(projectRoot: File, gradleVersion: String? = null) {
     val wrapperResult = GradleRunner.create()
+        .apply { if (gradleVersion != null) withGradleVersion(gradleVersion) }
         .withProjectDir(projectRoot)
         .withArguments(":wrapper")
         .withPluginClasspath().build()
