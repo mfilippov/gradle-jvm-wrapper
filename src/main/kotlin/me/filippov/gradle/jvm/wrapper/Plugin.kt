@@ -246,7 +246,7 @@ class Plugin : Plugin<Project> {
           fi
         done
 
-        if [ '!' -e "${"$"}JAVA_HOME/bin/java" ]; then
+        if [ -z "${"$"}JAVA_HOME" ] || [ '!' -e "${"$"}JAVA_HOME/bin/java" ]; then
           die "Unable to find bin/java under ${"$"}JVM_TARGET_DIR"
         fi
 
@@ -275,7 +275,7 @@ class Plugin : Plugin<Project> {
             set JVM_SHA256=${c.windowsAarch64JvmSha256}
         ) else (
             echo Unknown architecture %WIN_ARCH%
-            goto fail
+            goto jvmWrapperFail
         )
 
         set IS_TAR_GZ=0
@@ -348,23 +348,34 @@ class Plugin : Plugin<Project> {
         }
 
         "%POWERSHELL%" -nologo -noprofile -Command %DOWNLOAD_AND_EXTRACT_JVM_PS1%
-        if errorlevel 1 goto fail
+        if errorlevel 1 goto jvmWrapperFail
 
         :continueWithJvm
 
         set JAVA_HOME=
         for /d %%d in ("%JVM_TARGET_DIR%"*) do if exist "%%d\bin\java.exe" set JAVA_HOME=%%d
-        if not exist "%JAVA_HOME%\bin\java.exe" (
+        if not defined JAVA_HOME (
           if "%JVM_DOWNLOAD_ATTEMPTED%"=="0" (
             DEL /F /Q "%JVM_TARGET_DIR%.flag" 2>NUL
             goto downloadAndExtractJvm
           )
           echo Unable to find java.exe under %JVM_TARGET_DIR%
-          goto fail
+          goto jvmWrapperFail
         )
 
-        endlocal & set JAVA_HOME=%JAVA_HOME%
+        @rem Open an inner setlocal after propagating JAVA_HOME so that an outer
+        @rem endlocal before launching Java (as in Gradle 9.7+) only pops this inner
+        @rem scope, keeping JAVA_HOME for the JVM while cmd still cleans up on exit.
+        endlocal & set "JAVA_HOME=%JAVA_HOME%" & setlocal
+        goto jvmWrapperEnd
 
+        :jvmWrapperFail
+        set EXIT_CODE=%ERRORLEVEL%
+        if %EXIT_CODE% equ 0 set EXIT_CODE=1
+        if not ""=="%GRADLE_EXIT_CONSOLE%" exit %EXIT_CODE%
+        exit /b %EXIT_CODE%
+
+        :jvmWrapperEnd
         @rem $patchedFileEndMarker
     """.trimIndent() + "\n\n"
 
