@@ -28,12 +28,12 @@ plugins {
 jvmWrapper {
     unixJvmInstallDir = "${"$"}{HOME}/my-custom-path/gradle-jvm"
     winJvmInstallDir = "%LOCALAPPDATA%\\gradle-jvm"
-    linuxAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-linux-aarch64.tar.gz"
-    linuxX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-linux-x64.tar.gz"
-    macAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-macos-aarch64.tar.gz"
-    macX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-macos-x64.tar.gz"
-    windowsAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-windows-aarch64.zip"
-    windowsX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-windows-x64.zip"
+    linuxAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-linux-aarch64.tar.gz"
+    linuxX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-linux-x64.tar.gz"
+    macAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-macos-aarch64.tar.gz"
+    macX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-macos-x64.tar.gz"
+    windowsAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-windows-aarch64.zip"
+    windowsX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-windows-x64.zip"
 }
 ```
 Kotlin edition:
@@ -45,12 +45,12 @@ plugins {
 jvmWrapper {
     unixJvmInstallDir = "${"$"}{HOME}/my-custom-path/gradle-jvm"
     winJvmInstallDir = "%LOCALAPPDATA%\\gradle-jvm"
-    linuxAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-linux-aarch64.tar.gz"
-    linuxX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-linux-x64.tar.gz"
-    macAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-macos-aarch64.tar.gz"
-    macX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-macos-x64.tar.gz"
-    windowsAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-windows-aarch64.zip"
-    windowsX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.2-windows-x64.zip"
+    linuxAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-linux-aarch64.tar.gz"
+    linuxX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-linux-x64.tar.gz"
+    macAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-macos-aarch64.tar.gz"
+    macX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-macos-x64.tar.gz"
+    windowsAarch64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-windows-aarch64.zip"
+    windowsX64JvmUrl = "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-windows-x64.zip"
 }
 ```
 
