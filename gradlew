@@ -138,35 +138,35 @@ JVM_TEMP_FILE=$BUILD_DIR/gradle-jvm-temp.tar.gz
 if [ "$darwin" = "true" ]; then
     case $JVM_ARCH in
     x86_64)
-        JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.2_macos-x64_bin.tar.gz
-        JVM_SHA256=e4f4a4b10883c1d3a0a1cefa9cd3e4ac1ed8b8e053d12ab34adc39a6875b984d
-        JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.2_macos-x64_bin-99fbca
+        JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.5.1_macos-x64_bin.tar.gz
+        JVM_SHA256=6828f032603f2858a05da8ca02221509649ee2b4d06ca12fd5ec75b04f5f4f0d
+        JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.5.1_macos-x64_bin-9622e0
         ;;
     arm64)
-        JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.2_macos-aarch64_bin.tar.gz
-        JVM_SHA256=045d17ca8a00f77d91f43a12c8a023598837acc576d0701193ccf560f62ef4b4
-        JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.2_macos-aarch64_bin-d7817e
+        JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.5.1_macos-aarch64_bin.tar.gz
+        JVM_SHA256=0c7dc2dc4534bd6e4a24fc79b050cf05e43370ea0f777ed99ebe01c00cab8fa6
+        JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.5.1_macos-aarch64_bin-b45b04
         ;;
     *)
         die "Unknown architecture $JVM_ARCH"
         ;;
     esac
 elif [ "$cygwin" = "true" ] || [ "$msys" = "true" ]; then
-    JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.2_windows-x64_bin.zip
-    JVM_SHA256=56fbc625835eaa4e96942e9d8df38ffdf6009e0062620aaf9a8b647a5cd8ec7a
-    JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.2_windows-x64_bin-96701c
+    JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.5.1_windows-x64_bin.zip
+    JVM_SHA256=163cf56d2920ac14fe1d1f503f14ea1b60a1866dd4113bb785d62a9a5585e733
+    JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.5.1_windows-x64_bin-ab9f84
 else
     JVM_ARCH=$(linux$(getconf LONG_BIT) uname -m)
     case $JVM_ARCH in
         x86_64)
-            JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.2_linux-x64_bin.tar.gz
-            JVM_SHA256=505fdcb1f172b4aad23415f0584912cff90b7d902adc5f1593894b4a8cbf7c39
-            JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.2_linux-x64_bin-3c4431
+            JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.5.1_linux-x64_bin.tar.gz
+            JVM_SHA256=3d40d69461200594380ac84c17be6224539022028730cffe043ac70c41ffd1d5
+            JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.5.1_linux-x64_bin-c1eb6f
             ;;
         aarch64)
-            JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.2_linux-aarch64_bin.tar.gz
-            JVM_SHA256=1aaf2d46506ecdf15569d5d3f0c2295a7c18795ec7a6ee030cf19406daccd0dc
-            JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.2_linux-aarch64_bin-a88282
+            JVM_URL=https://download.oracle.com/java/25/archive/jdk-25.0.5.1_linux-aarch64_bin.tar.gz
+            JVM_SHA256=2c30d5fe69796452732d32e746c5f4b4031e4991e2be9a3313f76e51fe5196ee
+            JVM_TARGET_DIR=$BUILD_DIR/jdk-25.0.5.1_linux-aarch64_bin-42cad8
             ;;
         *)
             die "Unknown architecture $JVM_ARCH"
